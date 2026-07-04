@@ -1,0 +1,11 @@
+﻿build/
+.vs/
+.DS_Store
+*.user
+*.suo
+*.vcxproj.user
+*.zip
+SkillQuestDemo-Windows-Portable/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
