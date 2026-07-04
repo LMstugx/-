@@ -81,8 +81,10 @@ struct App {
     bool mouseWasDown = false;
     bool eWasDown = false;
     bool tabWasDown = false;
-    float playerX = 640;
-    float playerY = 505;
+    float playerX = 960;
+    float playerY = 760;
+    float cameraX = 320;
+    float cameraY = 400;
     float animClock = 0;
     bool playerMoving = false;
     Facing facing = Facing::Down;

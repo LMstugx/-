@@ -45,6 +45,9 @@ constexpr int MaxTextureDimension = 4096;
 constexpr std::size_t MaxTsvLineBytes = 64ull * 1024ull;
 constexpr std::size_t MaxTopics = 500;
 constexpr std::size_t MaxQuestionsPerTopic = 8;
+constexpr float HallWorldW = 1920.0f;
+constexpr float HallWorldH = 1200.0f;
+constexpr float HallCameraFocusY = 510.0f;
 
 Color bg{0.055f, 0.062f, 0.080f, 1};
 Color panel{0.105f, 0.125f, 0.165f, 0.96f};
@@ -116,6 +119,27 @@ float distance(float ax, float ay, float bx, float by) {
     const float dx = ax - bx;
     const float dy = ay - by;
     return std::sqrt(dx * dx + dy * dy);
+}
+
+float clampf(float v, float lo, float hi) {
+    return std::max(lo, std::min(hi, v));
+}
+
+float screenX(const App& app, float worldX) {
+    return worldX - app.cameraX;
+}
+
+float screenY(const App& app, float worldY) {
+    return worldY - app.cameraY;
+}
+
+Rect screenRect(const App& app, Rect worldRect) {
+    return {worldRect.x - app.cameraX, worldRect.y - app.cameraY, worldRect.w, worldRect.h};
+}
+
+float hallDepthScale(float y) {
+    const float t = clampf((y - 310.0f) / 760.0f, 0.0f, 1.0f);
+    return 0.74f + t * 0.58f;
 }
 
 std::string upper(std::string s) {
@@ -297,34 +321,45 @@ std::vector<int> topicIndices(const App& app, const std::string& lang) {
     return ids;
 }
 
-// 玩家脚下用一个小矩形做碰撞盒，比整张角色图更适合俯视角地图。
+// 玩家脚下用一个小矩形做碰撞盒。低机位大厅里只让“脚底”参与碰撞，
+// 避免角色头发或立绘上半身碰到桌面就被卡住。
 bool footBoxHits(Rect a, Rect b) {
     return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 }
 
 std::vector<Rect> hallObstacles() {
     return {
-        {0, 0, 1280, 104},       // 上方书架
-        {0, 690, 1280, 110},     // 下方书架
-        {0, 110, 102, 560},      // 左侧书架
-        {1178, 110, 102, 560},   // 右侧书架
-        {210, 274, 190, 76},     // 左上桌
-        {880, 274, 190, 76},     // 右上桌
-        {545, 540, 190, 76},     // 下方桌
-        {215, 498, 150, 62},     // 左下桌
-        {915, 498, 150, 62},     // 右下桌
-        {540, 282, 200, 140}     // 中央魔法阵核心
+        {0, 0, HallWorldW, 360},         // 后墙和上方书架
+        {0, 1095, HallWorldW, 105},      // 前景栏杆
+        {0, 0, 130, HallWorldH},         // 左侧墙体
+        {1790, 0, 130, HallWorldH},      // 右侧墙体
+        {146, 390, 86, 260},             // 左前柱
+        {1688, 390, 86, 260},            // 右前柱
+        {555, 365, 90, 235},             // 左内柱
+        {1275, 365, 90, 235},            // 右内柱
+        {260, 505, 390, 205},            // 左上桌
+        {1270, 505, 390, 205},           // 右上桌
+        {280, 820, 275, 170},            // 左下桌
+        {1365, 820, 275, 170},           // 右下桌
+        {760, 890, 400, 170}             // 前方中央桌
     };
 }
 
 bool hallBlocked(const App& app, float x, float y) {
-    const Rect foot{x - 15.0f, y - 16.0f, 30.0f, 22.0f};
-    if (x < 112.0f || x > 1168.0f || y < 132.0f || y > 678.0f) return true;
+    const Rect foot{x - 16.0f, y - 12.0f, 32.0f, 20.0f};
+
+    // 可走区域按透视做成梯形：越靠后越窄，越靠近镜头越宽。
+    if (y < 365.0f || y > 1092.0f) return true;
+    const float t = clampf((y - 365.0f) / 727.0f, 0.0f, 1.0f);
+    const float left = 360.0f + (86.0f - 360.0f) * t;
+    const float right = HallWorldW - left;
+    if (x < left || x > right) return true;
+
     for (const Rect& o : hallObstacles()) {
         if (footBoxHits(foot, o)) return true;
     }
     for (const auto& npc : app.npcs) {
-        if (distance(x, y, npc.x, npc.y) < 38.0f) return true;
+        if (distance(x, y, npc.x, npc.y) < 48.0f) return true;
     }
     return false;
 }
@@ -440,6 +475,19 @@ void spriteAtFeet(const Texture& t, float footX, float footY, float height, bool
     if (!t.id || t.h == 0) return;
     const float w = static_cast<float>(t.w) * height / static_cast<float>(t.h);
     image(t, {footX - w * 0.5f, footY - height, w, height}, flipX);
+}
+
+void actorShadow(float screenFootX, float screenFootY, float scale) {
+    circle(screenFootX + 7.0f * scale, screenFootY + 5.0f * scale, 24.0f * scale, Color{0.0f, 0.0f, 0.0f, 0.22f}, 32);
+    circle(screenFootX, screenFootY + 3.0f * scale, 14.0f * scale, Color{0.0f, 0.0f, 0.0f, 0.20f}, 28);
+}
+
+void worldSpriteAtFeet(const App& app, const Texture& t, float worldX, float worldY, float baseHeight, bool flipX = false) {
+    const float scale = hallDepthScale(worldY);
+    const float sx = screenX(app, worldX);
+    const float sy = screenY(app, worldY);
+    actorShadow(sx, sy, scale);
+    spriteAtFeet(t, sx, sy, baseHeight * scale, flipX);
 }
 
 void hpBar(Rect r, int hp, int maxHp, Color fill) {
@@ -812,10 +860,14 @@ void loadTextures(App& app) {
 
 void initData(App& app) {
     app.npcs = {
-        {NpcKind::Knowledge, "KNOWLEDGE", "READ NOTES", 300, 260, {"npc_2b_0.sqtex", "npc_2b_1.sqtex"}},
-        {NpcKind::SkillTree, "SKILL TREE", "VIEW ROUTE", 640, 232, {"npc_9s_0.sqtex", "npc_9s_1.sqtex"}},
-        {NpcKind::Gate, "BATTLE GATE", "CHOOSE TRIAL", 980, 260, {"npc_a2_0.sqtex", "npc_a2_1.sqtex"}}
+        {NpcKind::Knowledge, "KNOWLEDGE", "READ NOTES", 455, 470, {"npc_2b_0.sqtex", "npc_2b_1.sqtex"}},
+        {NpcKind::SkillTree, "SKILL TREE", "VIEW ROUTE", 960, 430, {"npc_9s_0.sqtex", "npc_9s_1.sqtex"}},
+        {NpcKind::Gate, "BATTLE GATE", "CHOOSE TRIAL", 1465, 470, {"npc_a2_0.sqtex", "npc_a2_1.sqtex"}}
     };
+    app.playerX = 960;
+    app.playerY = 760;
+    app.cameraX = clampf(app.playerX - WindowW * 0.5f, 0.0f, HallWorldW - WindowW);
+    app.cameraY = clampf(app.playerY - HallCameraFocusY, 0.0f, HallWorldH - WindowH);
     if (!loadTopicsFromTsv(app, assetDir() + "/data/learning.tsv")) {
         app.topics = makeTopics();
     }
@@ -835,6 +887,14 @@ std::string playerFrameName(const App& app, bool& flip) {
     if (app.facing == Facing::Down) return "player_idle_down_" + std::to_string(f) + ".sqtex";
     flip = app.facing == Facing::Right;
     return "player_idle_left_" + std::to_string(f) + ".sqtex";
+}
+
+void updateHallCamera(App& app, float dt) {
+    const float targetX = clampf(app.playerX - WindowW * 0.5f, 0.0f, HallWorldW - WindowW);
+    const float targetY = clampf(app.playerY - HallCameraFocusY, 0.0f, HallWorldH - WindowH);
+    const float follow = std::min(1.0f, dt * 7.5f);
+    app.cameraX += (targetX - app.cameraX) * follow;
+    app.cameraY += (targetY - app.cameraY) * follow;
 }
 
 void updateHall(App& app, float dt) {
@@ -860,8 +920,9 @@ void updateHall(App& app, float dt) {
     }
 
     app.animClock += dt;
-    app.playerX = std::max(112.0f, std::min(1168.0f, app.playerX));
-    app.playerY = std::max(132.0f, std::min(678.0f, app.playerY));
+    app.playerX = clampf(app.playerX, 80.0f, HallWorldW - 80.0f);
+    app.playerY = clampf(app.playerY, 365.0f, 1092.0f);
+    updateHallCamera(app, dt);
 }
 
 void drawHelpTex(App& app, const std::string& texName) {
@@ -871,11 +932,14 @@ void drawHelpTex(App& app, const std::string& texName) {
 }
 
 void drawNpc(App& app, const Npc& npc, int idleFrame) {
-    spriteAtFeet(app.tex.at(npc.frames[static_cast<std::size_t>(idleFrame)]), npc.x, npc.y, 76);
-    rect({npc.x - 68, npc.y + 10, 136, 24}, Color{0.03f, 0.04f, 0.05f, 0.72f});
-    if (npc.kind == NpcKind::Knowledge) texCentered(app, "jp_npc_knowledge.sqtex", npc.x, npc.y + 10, 0.72f);
-    if (npc.kind == NpcKind::SkillTree) texCentered(app, "jp_npc_tree.sqtex", npc.x, npc.y + 10, 0.72f);
-    if (npc.kind == NpcKind::Gate) texCentered(app, "jp_npc_gate.sqtex", npc.x, npc.y + 10, 0.72f);
+    const float sx = screenX(app, npc.x);
+    const float sy = screenY(app, npc.y);
+    const float scale = hallDepthScale(npc.y);
+    worldSpriteAtFeet(app, app.tex.at(npc.frames[static_cast<std::size_t>(idleFrame)]), npc.x, npc.y, 70.0f);
+    rect({sx - 70.0f, sy + 10.0f * scale, 140.0f, 25.0f}, Color{0.03f, 0.04f, 0.05f, 0.72f});
+    if (npc.kind == NpcKind::Knowledge) texCentered(app, "jp_npc_knowledge.sqtex", sx, sy + 10.0f * scale, 0.72f);
+    if (npc.kind == NpcKind::SkillTree) texCentered(app, "jp_npc_tree.sqtex", sx, sy + 10.0f * scale, 0.72f);
+    if (npc.kind == NpcKind::Gate) texCentered(app, "jp_npc_gate.sqtex", sx, sy + 10.0f * scale, 0.72f);
 }
 
 void drawHallLighting(const App& app) {
@@ -883,15 +947,15 @@ void drawHallLighting(const App& app) {
     glBlendFunc(GL_SRC_ALPHA, GL_ONE);
 
     // 顶部窗光。用半透明四边形模拟体积光，低机位下会压到角色身上。
-    quad(260, 0, 355, 0, 620, 760, 405, 760, Color{0.28f, 0.54f, 0.88f, 0.065f + pulse * 0.020f});
-    quad(925, 0, 1015, 0, 890, 760, 670, 760, Color{0.28f, 0.54f, 0.88f, 0.055f + pulse * 0.018f});
-    quad(550, 0, 735, 0, 780, 790, 505, 790, Color{0.95f, 0.68f, 0.31f, 0.040f + pulse * 0.014f});
+    quad(screenX(app, 390), screenY(app, 0), screenX(app, 535), screenY(app, 0), screenX(app, 960), screenY(app, 1120), screenX(app, 610), screenY(app, 1120), Color{0.28f, 0.54f, 0.88f, 0.065f + pulse * 0.020f});
+    quad(screenX(app, 1385), screenY(app, 0), screenX(app, 1530), screenY(app, 0), screenX(app, 1310), screenY(app, 1120), screenX(app, 985), screenY(app, 1120), Color{0.28f, 0.54f, 0.88f, 0.055f + pulse * 0.018f});
+    quad(screenX(app, 820), screenY(app, 0), screenX(app, 1100), screenY(app, 0), screenX(app, 1130), screenY(app, 1160), screenX(app, 760), screenY(app, 1160), Color{0.95f, 0.68f, 0.31f, 0.040f + pulse * 0.014f});
 
     // 中央法阵冷光和火把暖光，增加“预渲染 3D 场景”的灯光层次。
-    circle(640, 420, 245.0f + pulse * 12.0f, Color{0.08f, 0.42f, 0.95f, 0.075f}, 96);
-    circle(640, 420, 115.0f + pulse * 8.0f, Color{0.35f, 0.85f, 1.00f, 0.085f}, 80);
-    circle(160, 300, 132.0f, Color{1.00f, 0.43f, 0.12f, 0.045f + pulse * 0.012f}, 64);
-    circle(1120, 300, 132.0f, Color{1.00f, 0.43f, 0.12f, 0.045f + pulse * 0.012f}, 64);
+    circle(screenX(app, 960), screenY(app, 630), 265.0f + pulse * 12.0f, Color{0.08f, 0.42f, 0.95f, 0.075f}, 96);
+    circle(screenX(app, 960), screenY(app, 630), 125.0f + pulse * 8.0f, Color{0.35f, 0.85f, 1.00f, 0.085f}, 80);
+    circle(screenX(app, 250), screenY(app, 455), 140.0f, Color{1.00f, 0.43f, 0.12f, 0.045f + pulse * 0.012f}, 64);
+    circle(screenX(app, 1670), screenY(app, 455), 140.0f, Color{1.00f, 0.43f, 0.12f, 0.045f + pulse * 0.012f}, 64);
 
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     rect({0, 0, WindowW, 82}, Color{0.0f, 0.0f, 0.0f, 0.14f});
@@ -899,9 +963,10 @@ void drawHallLighting(const App& app) {
 }
 
 void hall(App& app, bool ePressed) {
-    image(app.tex["library_hall.sqtex"], {0, 0, WindowW, WindowH});
-    texAt(app, "jp_hall_title.sqtex", 34, 20, 1.0f);
-    texAt(app, "jp_hall_controls.sqtex", 36, 60, 1.0f);
+    const Texture& hallTex = app.tex["library_hall.sqtex"];
+    image(hallTex, {-app.cameraX, -app.cameraY, static_cast<float>(hallTex.w), static_cast<float>(hallTex.h)});
+    text(36, 58, "stugx game", 3.1f, white);
+    texAt(app, "jp_hall_controls.sqtex", 36, 96, 1.0f);
 
     int near = -1;
     for (int i = 0; i < static_cast<int>(app.npcs.size()); ++i) {
@@ -917,7 +982,7 @@ void hall(App& app, bool ePressed) {
 
     bool flip = false;
     const std::string playerName = playerFrameName(app, flip);
-    spriteAtFeet(app.tex[playerName], app.playerX, app.playerY, 88, flip);
+    worldSpriteAtFeet(app, app.tex[playerName], app.playerX, app.playerY, 78.0f, flip);
 
     for (const auto& npc : app.npcs) {
         if (npc.y > app.playerY) drawNpc(app, npc, idleFrame);
