@@ -1,22 +1,16 @@
-# Skill Quest Demo
+# stugx game
 
-`Skill Quest Demo` 是一个全 C++ 制作的 2D 学习 RPG 原型。玩家在古战场大厅自由移动，与 3 个 NPC 交互：知识库、技能树、闯关入口。战斗系统采用 DQ 式回合制表现：选择代码补全答案，答对攻击 Boss，答错受到反击。
+`stugx game` 是一个全 C++ 制作的 2D 学习 RPG。玩家在 HD-2D 风格大厅中移动，与知识库、技能树、闯关入口三个 NPC 交互，通过阅读知识页解锁 Boss，再用代码补全题进行回合制战斗。
 
-## 当前内容
+## 内容
 
 - 语言：C、C++、Go、Java、C#
 - Boss：每门语言 73 个，共 365 个
 - 题目：每个 Boss 5 道代码补全题，共 1825 道
-- 数据：题库和知识库统一从 `assets/data/learning.tsv` 加载
-- UI：主要界面文本使用日文贴图
-- 大厅：1280x800 HD-2D 风格古战场场景，包含遗迹边界、祭坛、石台、中央法阵等碰撞
-- 学习流程：未阅读知识页时，闯关入口会先跳转到对应ノート；阅读后才允许挑战 Boss
-- 战斗节奏：每场 Boss 战会轮换 5 道题，连续答对可以累积 combo 和伤害
-- 知识页：每个 Boss 对应概念说明、代码例子、常见错误和挑战前确认
-- 动画：玩家按方向切换待机/行走动画，右方向由左方向翻转得到
-- NPC：知识库、技能树、闯关入口 3 个 NPC，使用待机动画
-- Boss 图片：C、C++、Go、Java、C# 分语言显示对应 Boss 图
-- 源码：核心 C++ 逻辑中保留中文注释，便于继续扩展
+- 数据：题库和知识库从 `assets/data/learning.tsv` 加载
+- 流程：先阅读知识页，再挑战对应 Boss
+- 战斗：答对造成伤害并叠加 combo，答错受到反击
+- 场景：像素材质、前后景分层、光源、阴影和景深风格的 2D 大厅
 
 ## 操作
 
@@ -39,7 +33,7 @@
 ```powershell
 cmake -S . -B build
 cmake --build build --config Release
-.\build\Release\skill_quest_demo.exe
+.\build\Release\stugx_game.exe
 ```
 
 ### macOS
@@ -48,7 +42,7 @@ cmake --build build --config Release
 brew install cmake
 cmake -S . -B build
 cmake --build build
-./build/skill_quest_demo
+./build/stugx_game
 ```
 
 ### Linux
@@ -56,28 +50,23 @@ cmake --build build
 ```bash
 cmake -S . -B build
 cmake --build build
-./build/skill_quest_demo
+./build/stugx_game
 ```
 
-Linux 需要本机已有 OpenGL/X11 相关开发包。
+Linux 需要本机已安装 OpenGL/X11 相关开发包。
 
 ## 目录
 
 ```text
-assets/                 游戏贴图、角色帧、Boss、日文 UI、知识页贴图
-assets/data/learning.tsv 外部题库/知识库数据
-src/main.cpp             游戏主程序、渲染、输入、碰撞、NPC、战斗
+include/stugx_game/    公共头文件和共享数据结构
+src/main.cpp           程序入口
+src/Game.cpp           游戏主循环、渲染、数据加载、战斗和大厅逻辑
+assets/                游戏贴图、角色帧、Boss、日文 UI、知识页贴图
+assets/data/learning.tsv 外部题库和知识库数据
 ```
 
-## GitHub 发布
+## 发布
 
-```bash
-git init
-git add .
-git commit -m "Initial Skill Quest demo"
-git branch -M main
-git remote add origin <your-github-repo-url>
-git push -u origin main
-```
+源码仓库不要提交 `build/`、`.zip` 或 Windows 便携包目录。给普通玩家发布时，把编译出的 `stugx_game.exe` 和完整 `assets/` 放在同一个目录，再压缩上传到 GitHub Releases。
 
-公开发布前，请确认你提供的角色和 Boss 图片拥有可公开分发的授权；如果没有，建议替换为自制或可商用素材。
+公开发布前，请确认角色、Boss 图片和其他素材拥有可公开分发授权。

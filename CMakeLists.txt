@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(SkillQuestDemo LANGUAGES CXX)
+project(stugx_game LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -24,18 +24,23 @@ FetchContent_MakeAvailable(glfw)
 
 find_package(OpenGL REQUIRED)
 
-add_executable(skill_quest_demo
+add_executable(stugx_game
   src/main.cpp
+  src/Game.cpp
 )
 
-target_link_libraries(skill_quest_demo PRIVATE glfw OpenGL::GL)
+target_include_directories(stugx_game PRIVATE
+  ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
 
-target_compile_definitions(skill_quest_demo PRIVATE
+target_link_libraries(stugx_game PRIVATE glfw OpenGL::GL)
+
+target_compile_definitions(stugx_game PRIVATE
   SKILL_QUEST_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets"
 )
 
 if (MSVC)
-  target_compile_options(skill_quest_demo PRIVATE /W4 /permissive- /utf-8)
+  target_compile_options(stugx_game PRIVATE /W4 /permissive- /utf-8)
 else()
-  target_compile_options(skill_quest_demo PRIVATE -Wall -Wextra -pedantic)
+  target_compile_options(stugx_game PRIVATE -Wall -Wextra -pedantic)
 endif()
