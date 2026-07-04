@@ -328,38 +328,19 @@ bool footBoxHits(Rect a, Rect b) {
 }
 
 std::vector<Rect> hallObstacles() {
-    return {
-        {0, 0, HallWorldW, 360},         // 后墙和上方书架
-        {0, 1095, HallWorldW, 105},      // 前景栏杆
-        {0, 0, 130, HallWorldH},         // 左侧墙体
-        {1790, 0, 130, HallWorldH},      // 右侧墙体
-        {146, 390, 86, 260},             // 左前柱
-        {1688, 390, 86, 260},            // 右前柱
-        {555, 365, 90, 235},             // 左内柱
-        {1275, 365, 90, 235},            // 右内柱
-        {260, 505, 390, 205},            // 左上桌
-        {1270, 505, 390, 205},           // 右上桌
-        {280, 820, 275, 170},            // 左下桌
-        {1365, 820, 275, 170},           // 右下桌
-        {760, 890, 400, 170}             // 前方中央桌
-    };
+    return {};
 }
 
 bool hallBlocked(const App& app, float x, float y) {
+    (void)app;
     const Rect foot{x - 16.0f, y - 12.0f, 32.0f, 20.0f};
 
-    // 可走区域按透视做成梯形：越靠后越窄，越靠近镜头越宽。
-    if (y < 365.0f || y > 1092.0f) return true;
-    const float t = clampf((y - 365.0f) / 727.0f, 0.0f, 1.0f);
-    const float left = 360.0f + (86.0f - 360.0f) * t;
-    const float right = HallWorldW - left;
-    if (x < left || x > right) return true;
+    // 大厅中间不放空气墙，只限制背景外缘，避免玩家走出绘制区域。
+    if (foot.x < 80.0f || foot.x + foot.w > HallWorldW - 80.0f) return true;
+    if (foot.y < 345.0f || foot.y + foot.h > HallWorldH - 80.0f) return true;
 
     for (const Rect& o : hallObstacles()) {
         if (footBoxHits(foot, o)) return true;
-    }
-    for (const auto& npc : app.npcs) {
-        if (distance(x, y, npc.x, npc.y) < 48.0f) return true;
     }
     return false;
 }
@@ -860,9 +841,9 @@ void loadTextures(App& app) {
 
 void initData(App& app) {
     app.npcs = {
-        {NpcKind::Knowledge, "KNOWLEDGE", "READ NOTES", 455, 470, {"npc_2b_0.sqtex", "npc_2b_1.sqtex"}},
-        {NpcKind::SkillTree, "SKILL TREE", "VIEW ROUTE", 960, 430, {"npc_9s_0.sqtex", "npc_9s_1.sqtex"}},
-        {NpcKind::Gate, "BATTLE GATE", "CHOOSE TRIAL", 1465, 470, {"npc_a2_0.sqtex", "npc_a2_1.sqtex"}}
+        {NpcKind::Knowledge, "KNOWLEDGE", "READ NOTES", 560, 590, {"npc_2b_0.sqtex", "npc_2b_1.sqtex"}},
+        {NpcKind::SkillTree, "SKILL TREE", "VIEW ROUTE", 960, 520, {"npc_9s_0.sqtex", "npc_9s_1.sqtex"}},
+        {NpcKind::Gate, "BATTLE GATE", "CHOOSE TRIAL", 1360, 590, {"npc_a2_0.sqtex", "npc_a2_1.sqtex"}}
     };
     app.playerX = 960;
     app.playerY = 760;
@@ -921,7 +902,7 @@ void updateHall(App& app, float dt) {
 
     app.animClock += dt;
     app.playerX = clampf(app.playerX, 80.0f, HallWorldW - 80.0f);
-    app.playerY = clampf(app.playerY, 365.0f, 1092.0f);
+    app.playerY = clampf(app.playerY, 345.0f, HallWorldH - 80.0f);
     updateHallCamera(app, dt);
 }
 
